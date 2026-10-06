@@ -1,0 +1,4 @@
+# Preserve the verified runtime bytes across checkout platforms.
+* -text
+*.png binary
+*.zip binary

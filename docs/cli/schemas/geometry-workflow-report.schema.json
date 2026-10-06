@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "required": [
+    "report_version",
+    "status",
+    "targets",
+    "checks"
+  ],
+  "properties": {
+    "report_version": {
+      "const": "1.0"
+    },
+    "geometry_report_version": {
+      "const": "1.0"
+    },
+    "status": {
+      "enum": [
+        "passed",
+        "partial",
+        "failed"
+      ]
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "checks": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "geometry-workflow-report.schema.json"
+}

@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+runtime/
+dist/
+*.blend1
+*.log
+.env
+.env.*
+secrets.json
+config.local.*

@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "command": "geometry.run",
+  "params": {
+    "resources": [],
+    "manifest": {
+      "schema_version": "1.0",
+      "initial_scene": "GeometryLab",
+      "context": {"scene": "GeometryLab", "view_layer": "ViewLayer", "frame": 1},
+      "targets": [{"id": "fence", "object": "CurveFence", "modifier": "Geometry Workflow", "action": "build", "create": true, "recipe": "curve_fence"}],
+      "preview": {"enabled": false}
+    }
+  }
+}
