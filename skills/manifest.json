@@ -1,8 +1,8 @@
 {
-  "bundle_version": "0.1.0",
+  "bundle_version": "0.1.1",
   "license": "GPL-3.0-or-later",
   "cli_version": "0.55.0",
-  "extension_version": "0.1.0",
+  "extension_version": "0.1.1",
   "skills": [
     {"name": "blender-geometry-nodes", "version": "0.1.1", "source_guidance": "Geometry Nodes local skill 0.1.1, portable references"},
     {"name": "blender-cli", "version": "0.2.0", "source_guidance": "Previously public companion skill, unchanged"},

@@ -2,13 +2,13 @@
 
 通过插件与公共 CLI 创建、修改和检查可编辑几何节点图，并提供配套代理技能。
 
-首版为 **插件0.1.0、匹配CLI快照0.55.0、几何节点技能0.1.1**，GPL-3.0-or-later。已验基线为Windows、Blender5.2.1 LTS / 9e2066aef7ef；其他版本和平台另行验证。
+当前为 **插件 0.1.1、匹配 CLI 快照 0.55.0、几何节点技能 0.1.1**，GPL-3.0-or-later。已实测 Windows Blender 5.3.0（02f0899d78e3）与 5.2.1 LTS（9e2066aef7ef）。[验收范围](docs/VALIDATION.md)
 
 ## 下载与使用
 
-[v0.1.0发布页](https://github.com/tsist/blender-geometry-nodes-workflow/releases/tag/v0.1.0)提供插件ZIP、源码ZIP、技能ZIP和SHA-256校验文件。
+[v0.1.1发布页](https://github.com/tsist/blender-geometry-nodes-workflow/releases/tag/v0.1.1)提供插件ZIP、源码ZIP、技能ZIP和SHA-256校验文件。
 
-1. Blender「偏好设置 → 扩展 → 从磁盘安装」安装 `geometry-nodes-workflow-0.1.0.zip`。
+1. Blender「偏好设置 → 扩展 → 从磁盘安装」安装 `geometry-nodes-workflow-0.1.1.zip`。
 2. 克隆或解压本仓库，准备独立安装的Python3.12+和Blender；设置实际 `--blender` 路径。
 3. Geometry Workflow面板的CLI directory填写本仓 `tools/blenderctl` 绝对目录，New queue填写新的独立绝对目录，再Start CLI Session。安装插件的7个Python文件必须与匹配快照一致。
 4. 按[技能安装说明](docs/SKILLS.md)安装同级技能目录，已有同名目录会拒绝复制，不覆盖个人技能。

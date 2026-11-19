@@ -7,10 +7,15 @@ if ($cliPython) {
         throw "BLENDERCTL_PYTHON must name an existing Python executable."
     }
 } else {
-    $portablePython = Join-Path $PSScriptRoot 'runtime\blender\releases\5.2.1\blender-5.2.1-windows-x64\5.2\python\bin\python.exe'
-    if (Test-Path -LiteralPath $portablePython -PathType Leaf) {
-        $cliPython = $portablePython
-    } else {
+    foreach ($version in @('5.3.0', '5.2.1')) {
+        $minor = $version.Substring(0, $version.LastIndexOf('.'))
+        $portablePython = Join-Path $PSScriptRoot "runtime\blender\releases\$version\blender-$version-windows-x64\$minor\python\bin\python.exe"
+        if (Test-Path -LiteralPath $portablePython -PathType Leaf) {
+            $cliPython = $portablePython
+            break
+        }
+    }
+    if (!$cliPython) {
         foreach ($candidate in @('python3', 'python')) {
             $pythonCommand = Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue
             if ($pythonCommand) {

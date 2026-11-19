@@ -4,7 +4,7 @@
 
 A Blender extension and companion agent skills for creating, updating and inspecting editable Geometry Nodes graphs through verified CLI work units.
 
-**Extension 0.1.0 · compatible blenderctl snapshot 0.55.0 · Geometry Nodes skill 0.1.1 · GPL-3.0-or-later.** Local production validation used Windows and Blender **5.2.1 LTS / 9e2066aef7ef**. Other versions and platforms require their own verification.
+**Extension 0.1.1 · compatible blenderctl snapshot 0.55.0 · Geometry Nodes skill 0.1.1 · GPL-3.0-or-later.** Compatibility was verified on Windows for Blender **5.3.0 (02f0899d78e3)** and **5.2.1 LTS (9e2066aef7ef)**. [Validation scope](docs/VALIDATION.md)
 
 ## What it does
 
@@ -19,14 +19,14 @@ Simulation, Bake, full animation and cross-file batches are later work. Discover
 
 ## Download and install
 
-The [v0.1.0 release](https://github.com/tsist/blender-geometry-nodes-workflow/releases/tag/v0.1.0) contains the extension ZIP, source ZIP, skill ZIP and SHA-256 checksums.
+The [v0.1.1 release](https://github.com/tsist/blender-geometry-nodes-workflow/releases/tag/v0.1.1) contains the extension ZIP, source ZIP, skill ZIP and SHA-256 checksums.
 
-1. Install `geometry-nodes-workflow-0.1.0.zip` through Blender **Preferences → Extensions → Install from Disk**. This is the original locally validated extension package.
+1. Install `geometry-nodes-workflow-0.1.1.zip` through Blender **Preferences → Extensions → Install from Disk**. Use the extension ZIP for Blender and the source ZIP for the CLI.
 2. Clone or unpack this repository for the compatible CLI runtime. Python **3.12+** and a separately installed Blender are required; neither is bundled.
 3. In the Geometry Workflow sidebar, set **CLI directory** to this checkout's absolute `tools/blenderctl` directory, and **New queue** to a new absolute directory. Start CLI Session. The seven installed extension Python files must match the snapshot; an unrelated or older CLI checkout is rejected.
 4. Install the companion skills using the [skill instructions](docs/SKILLS.md). Existing skill directories are never overwritten by the installer.
 
-This repository keeps the original `tools/` layout and all 144 runtime Python files unchanged. It includes a compatible CLI snapshot for the geometry workflow, not a promise that every other CLI domain is bundled or verified. Optional material, sculpt and other domain facilities retain their own dependencies and contracts. The separate [blenderctl repository](https://github.com/tsist/blenderctl) remains unchanged by this release.
+The bundled CLI uses the same tools directory layout and adds version discovery for the 0.1.1 extension. It includes a compatible CLI snapshot for the geometry workflow, not a promise that every other CLI domain is bundled or verified. Optional material, sculpt and other domain facilities retain their own dependencies and contracts. The separate [blenderctl repository](https://github.com/tsist/blenderctl) remains unchanged by this release.
 
 ## First background run
 

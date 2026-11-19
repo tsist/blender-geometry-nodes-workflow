@@ -1,5 +1,13 @@
 # Validation and release scope
 
+## Blender 5.3 compatibility
+
+Geometry Nodes Workflow 0.1.1 was installed into separate Windows profiles for Blender 5.3.0 (`02f0899d78e3`) and 5.2.1 LTS (`9e2066aef7ef`). Each profile enabled the extension after a separate launch. The bundled CLI's spiral stair, curve fence and surface scatter requests built and evaluated their editable geometry, saved new files and passed independent reopening on both versions. These checks cover the public static and Repeat workflow. The public snapshot continues to use manifest 1.0.
+
+See the old release tag for the original 0.1.0 archive and runtime identity. The current archive and implementation fingerprints are in [the runtime ledger](runtime-identity.json).
+
+## Original 0.1.0 release
+
 The original local stage was accepted on 2026-10-06 with Blender **5.2.1 LTS / 9e2066aef7ef**, CLI **0.55.0** and Geometry Nodes Workflow **0.1.0**. Users reviewed the three technical examples and parameter comparisons. That acceptance is separate from machine validation and does not imply manual testing of every UI button or arbitrary parameters.
 
 ## Original bounded evidence
@@ -27,11 +35,11 @@ The original production audit, working-memory records and private Wiki remain lo
 
 Run `python scripts/verify_distribution.py --root .` for source identity, extension archive, local skill links and export-content checks. Then run the portable examples with an explicitly chosen Blender and independent job directories as documented in [README](../README.md). Inspect the JSON report and independent reopen results; parameter tests must compare actual outputs.
 
-The compatible CLI includes all original runtime Python modules to preserve implementation identity:
+The original v0.1.0 CLI fingerprint was
 
 `3c9b76dfe6425401882bebdeb3d45568cfee5076d7cf8d3f61f84edb84d10762`
 
-The installable extension ZIP retains original SHA-256:
+The original v0.1.0 extension archive SHA-256 was
 
 `eeb0143fd1657abf5f4e275ad152575015a37fb2a4998560d9b6bbaf7218b832`
 

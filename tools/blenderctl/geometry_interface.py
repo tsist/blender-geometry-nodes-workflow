@@ -3,7 +3,7 @@ import hashlib
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from geometry_nodes_workflow_addon import contract
+from geometry_nodes_workflow_addon import bl_info, contract
 from protocol import VERSION, Failure
 
 
@@ -20,7 +20,7 @@ def describe(operation=None, schema=False, section=None):
             raise Failure('INVALID_REQUEST', '--schema requires run, inspect, manifest or report')
         return {'operation': operation, 'schema': schemas[operation]}
     source = Path(contract.__file__)
-    return {'cli_version': VERSION, 'plugin_version': '0.1.0',
+    return {'cli_version': VERSION, 'plugin_version': '.'.join(map(str, bl_info['version'])),
             'geometry_schema_version': '1.0',
             'operations': ['geometry.run', 'geometry.inspect', 'geometry.session'],
             'contract': {'file': str(source), 'sha256': hashlib.sha256(source.read_bytes()).hexdigest()},

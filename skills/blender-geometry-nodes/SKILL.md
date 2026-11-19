@@ -9,7 +9,7 @@ metadata:
 
 ## 当前状态与入口
 
-本技能是几何节点专项方法入口。已验基线为Windows、Blender5.2.1 LTS / 9e2066aef7ef、CLI0.55.0、Geometry Nodes Workflow0.1.0；版本改变后重新核对相关RNA。两入口、可靠性和独立技能演练已有本机证据，三案例技术展示及参数对比曾获用户认可；限定范围见[公开验收说明](https://github.com/tsist/blender-geometry-nodes-workflow/blob/main/docs/VALIDATION.md)。公开副本保持技能0.1.1及原工作规则，只适配路径与证据引用。
+本技能是几何节点专项方法入口。Geometry Nodes Workflow 0.1.1 搭配 CLI 快照 0.55.0，已实测 Windows Blender 5.3.0（02f0899d78e3）与 5.2.1 LTS（9e2066aef7ef）。版本改变后重新核对相应 RNA。两入口、可靠性和独立技能演练已有本机证据，三案例技术展示及参数对比曾获用户认可；限定范围见[公开验收说明](https://github.com/tsist/blender-geometry-nodes-workflow/blob/main/docs/VALIDATION.md)。公开副本保持技能0.1.1及原工作规则，只适配路径与证据引用。
 
 先将 `BLENDERCTL_ROOT` 指向匹配的blender-geometry-nodes-workflow源码checkout绝对路径，`BLENDER_PATH` 指向实际Blender；独立安装的技能不自动带有CLI或Blender。真实入口为 `geometry describe/run/inspect/session`；JSON命令用 `geometry.run/inspect/session`。从checkout运行 `./blenderctl.ps1 geometry describe`，按需读 `--operation run|inspect|manifest|report --schema` 或 `--section context|targets|preview|observations`。正式运行显式提供全局 `--blender`、独立 `--jobs-dir`，复杂请求使用UTF-8 JSON；全局参数在子命令前。
 

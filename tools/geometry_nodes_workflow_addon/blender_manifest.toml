@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "geometry_nodes_workflow_addon"
-version = "0.1.0"
+version = "0.1.1"
 name = "Geometry Nodes Workflow"
 tagline = "Managed geometry cores and verified CLI workflows"
 maintainer = "Blender AI"

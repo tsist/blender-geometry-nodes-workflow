@@ -1,7 +1,7 @@
 {
   "cli_version": "0.55.0",
-  "addon_version": "0.1.0",
-  "implementation_sha256": "3c9b76dfe6425401882bebdeb3d45568cfee5076d7cf8d3f61f84edb84d10762",
+  "addon_version": "0.1.1",
+  "implementation_sha256": "37a7e0a4816ac883a9f2397840aef199698592428324c22744ae839a859ce8cc",
   "runtime_documents": [
     {
       "file": "tools/blenderctl/adaptive_sampling.py",
@@ -105,7 +105,7 @@
     },
     {
       "file": "tools/blenderctl/geometry_interface.py",
-      "sha256": "9c87d646fe3ebc78d3115de25739736a182aea5e3432f2ad4683bb77a99605d2"
+      "sha256": "a12976085ea5833c5c808065ab687bdf7f0333bd6e51a59af830a26242a80772"
     },
     {
       "file": "tools/blenderctl/geometry_session.py",
@@ -553,7 +553,7 @@
     },
     {
       "file": "tools/geometry_nodes_workflow_addon/__init__.py",
-      "sha256": "930d4daf8f7da365ce204fb29a854ee72a764ef889662e10d03d0eaafe106aff"
+      "sha256": "e11270603a8c0be4b8a5ad47ba414c0c8247cb69b65d967ce62560896e0bb2b4"
     },
     {
       "file": "tools/geometry_nodes_workflow_addon/contract.py",
@@ -581,8 +581,8 @@
     }
   ],
   "extension_archive": {
-    "file": "dist/geometry-nodes-workflow-0.1.0.zip",
-    "sha256": "eeb0143fd1657abf5f4e275ad152575015a37fb2a4998560d9b6bbaf7218b832",
-    "bytes": 32970
+    "file": "dist/geometry-nodes-workflow-0.1.1.zip",
+    "bytes": 45169,
+    "sha256": "e330769d984e3b3e6eeb34af40b4704cd136dc1ac1d90d32fdcda249c9415715"
   }
 }
