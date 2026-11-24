@@ -1,33 +1,100 @@
-# 设计、编辑与执行
+# 节点设计与执行
 
-## 几何关系与字段
+本参考说明怎么规划几何节点结构、暴露清晰接口、处理字段与实例关系，以及如何在后台作业与现场 Blender 窗口之间安全交接。
 
-沿几何流和字段流分别定位问题。字段是延迟逐元素计算，必须说明消费节点、几何组件、属性域、坐标空间和求值帧；Position/Index 脱离上下文不能代表实际结果。属性检查同时记录名称、数据类型、域与元素数。Capture 的位置决定保留哪个时刻的值；跨独立几何的数据应显式采样。域转换尤其是布尔选择不能一概按平均理解。
+## 一、规划输入、规则与输出
 
-实例保留与实现化根据下游需要选择；实例域与被实例化几何的点域分别检查。修改引用源可能影响多个实例或对象，不能只统计 mesh 顶点判断最终数量。曲线处理核对样条、长度/采样方式、方向与截面；路径参数变化需要实际更新生成物。
+动手搭图前，先拆清四件事：输入几何来自哪里、生成规则怎么变、哪些字段要在哪个域消费、下游要收什么输出。场景名、视图层、对象名和已有修改器都从 `geometry inspect --discover` 的实盘报告里直接读出来。
 
-Repeat 是一次求值内反馈，不是 Simulation。核对初始状态、输入/输出配对、状态项、迭代次数、每轮反馈和最终状态；动态接口改变后重读真实 socket。指定中间轮只能在实际工具支持并运行观察后声称可见。Simulation、Bake 与完整动画是本阶段后续范围。
+### 选内置配方还是自定义图
 
-## 稳定身份与迁移
+- **标准结构优先选内置 `recipe`**：`spiral_stair`、`curve_fence`、`surface_scatter` 已经自带参数交叉校验。内置配方长度单位用米、角度用弧度，保持场景单位缩放为 `1`。
+- **定制规则写纯 JSON `graph`**：按 `geometry describe --section targets` 的规范提供 `id`、`interface`、`nodes`、`links`，按需要加 `groups`、`repeat_zones`、`simulation_zones` 或 `bake_nodes`。通用图保留 Blender 原生单位。
 
-节点用持久逻辑 ID、真实 bl_idname 与引用定位；socket 先用实际 identifier，显示名只作唯一匹配的后备，不猜序号或重复名称。接口默认值、节点默认值、modifier 实例值是三种状态。新增多输入链接的顺序要保留；单输入替换明确指出旧连接的处理。
+### 暴露稳定接口与材质槽
 
-受管核心更新先在隔离副本准备，兼容按持久参数 key、方向、真实类型、单位及语义判断。保留稳定 wrapper 的外部连线与用户组；递归核对受管嵌套引用，用户组默认不编辑。参数删除、类型或含义变化不得靠同名强行迁移。核心指纹与当前状态核对后才按明确授权覆盖内部手改；具体请求字段以已发布合同为准。
+把节点系统分成外层 `wrapper` 和受管 `core` 两层：
 
-## 两入口与多目标
+- **外层 `wrapper` 给人和下游用**：挂所有公开参数、材质槽和外部手工修饰节点。下游动画、材质或人工调整都连在外层。
+- **内层 `core` 放程序化逻辑**：由 `build` 或 `update` 整体重建。只要接口的 `key`、`direction`、`type`、`unit` 和 `semantic` 保持兼容，更新核心后外层连线和当前参数值自动留住。
+- **按真实身份定位节点和端口**：节点靠持久逻辑 `id` 和真实 `bl_idname` 定位，端口优先用真实 `identifier`。多输入端口按 `links` 列表从上到下的顺序连接。
+- **区分三种参数状态**：接口默认值、节点默认值和修改器实例值各自独立。修改器实例参数用 `parameters` 传常量或资源引用；要在常量和上游命名属性间切换时，用 `parameter_bindings` 写 `{"type": "ATTRIBUTE", "attribute_name": "<属性名>"}` 或 `{"type": "VALUE", "value": <数值>}`，同一个键选一种写法。
 
-后台从保存文件或明确快照执行，保护输入 SHA 和资源，结果保存独立候选。当前会话先核对会话身份、场景/视图层/帧及未保存编辑，留可恢复检查点，再交接明确快照；后台验证后重新核对会话与目标基线，将已验变更应用到指定目标。外部变化时停止旧候选应用并重新取证。
+### 更新、接管与共享规则
 
-同工程批次每个目标独立提交或回退，失败目标保持旧状态，其他独立目标继续；报告部分成功及恢复入口。共享组更新需列出消费者影响，不把隔离默认扩大成禁止显式共享。跨文件批量属于后续范围。
+- **覆盖手改核心先看差异**：核心被手工改动后指纹会变化。先读 `inspect` 报告里的 `core_diff` 核对改了哪些节点和连线，确认需要替换后，在目标里写 `overwrite_core: true` 和当前 `expected_core_sha256` 再提交。
+- **参数不兼容时停下做迁移**：删减接口或改数据类型、语义时，工作流会停住该目标并保留原绑定，读错误报告里的冲突项规划迁移后再更新。
+- **接管已有节点组用 `adopt`**：显式指定 `source_group`，工作流会递归隔离复制本地节点组，原节点组保持完好。
+- **隔离为默认，共享显式声明**：每个目标默认拥有独立受管核心，改动互串风险清零。多个对象确定共用一套规则时，在后续目标里写 `share_with: "<已成功目标的 id>"`，各对象仍保持独立的修改器数值和外层。
 
-执行合同见匹配checkout的 `docs/cli/几何节点工作流.md`（checkout由BLENDERCTL_ROOT定位），实际Schema由describe发现。run.params需要resources和manifest；现有文件还要file/expected_sha256，新建仅在明确initial_scene时省略源。manifest提供context及targets，build/update选recipe或graph，parameters只改实例输入，adopt指名source_group。一个物理object/modifier每批只能出现一次。
+## 二、处理字段、实例、曲线与 Repeat
 
-静态原生Import文件socket必须绝对、未连线、已声明SHA；linked、`//`相对节点路径和动态路径明确拒绝。资源空数组只能在确无外部依赖时使用。保存禁relative_remap；报告记录ID路径规范化和零用户fake-user保留，原文件不保存覆写。
+排查节点问题时，把几何流和字段流分开追查。
 
-当前会话使用任务拥有的session队列：capture返回完整快照/manifest/resources/baseline，原样提交后台run；apply提供同一baseline及candidate/report的file/expected_sha256。报告、独立重开、源码构建和当前基线必须一致；pending保留request_id后查询，不能重提交动作。源码变更后重新加载实际实现、重新capture/验证，不改旧SHA。
+- **字段跟着上下文走**：`Position`、`Index` 或自定义属性都在消费节点处按当前几何组件、属性域、坐标空间和帧号求值。需要把当前步骤的值留给后面用时，在对应位置插 `Capture Attribute`；跨独立几何取数据时显式使用采样节点。记录属性时写清名称、类型、域和元素数。
+- **按用途决定保留实例还是实现化**：散布草木、护栏立柱和重复螺栓优先保持实例化，检查实例域与实例变换原点；下游需要合并展 UV、做布尔或导出单个网格时，再在末尾或派生副本里执行 `Realize Instances`。
+- **曲线生成核对采样和朝向**：检查样条类型、按长度还是按数量重采样、切线与法线朝向以及截面方向，确认拉动路径控制点或改间距参数后生成物同步更新。
+- **Repeat 管单帧内循环反馈**：核对初始状态、输入输出配对、`repeat_zones.items` 状态项和迭代次数。调整动态接口后重读真实端口，再用观察清单抽查指定轮次。跨帧演化交给[受管时序与磁盘缓存](temporal.md)。
 
-正常安装使用Geometry侧栏Start CLI Session：CLI directory选择项目tools/blenderctl绝对目录，New queue选择新独立绝对目录；窗口字段不改全局preferences。安装副本与所选CLI的addon .py须逐SHA一致，加载模块来源及队列启动身份固定。只有版本/来源匹配的队列才可交接；不把源码相邻目录默认定位用于安装位置。
+## 三、资源声明与工作副本保存
 
-apply的status=applied仅表示交接动作已处理，另读outcome与逐目标passed/rolled_back。Material/Object/Collection等引用通过候选linked prototype准确来源映射，GROUP保留候选图；不能剥自动后缀猜原件，也不能凭reuse_local_id宣称复用。新建与既有目标都恢复参数模式再验指纹及求值；未验证真外部库/新增Mesh材质槽分支应保留边界。
+- **显式列出外部依赖**：在 `resources` 里逐一填写外部文件的绝对路径和 SHA256（确认完全无外部文件依赖时传空数组 `[]`）。原生几何导入节点的文件路径写成静态绝对路径并纳入 `resources`。
+- **原文件留作对照**：每次 `geometry run` 都在作业目录输出新工作候选，并将已检查的外部路径规范化为绝对路径。为了保证回退与独立重开完好，零用户数据块会自动标记 fake user 并在报告 `retained_ids` 里记明前后状态。
+- **同批多目标各自独立**：同一个物理对象加修改器在一份清单里出现一次。单个目标失败会自动回退到旧状态，其余独立目标继续完成，报告逐个给出 `passed` 或 `rolled_back`。
 
-长任务沿用公共 `--async request`、`job wait --wait-seconds 30`、`job cancel`。恢复为原run参数加resume.file/expected_sha256，保持manifest、源/资源、构建和实现身份；检查点从完整目标续起，不承诺原生节点内部续算。完整结果留盘，几何入口尚无材质式--compact投影。
+## 四、现场窗口与独立会话交接
+
+当用户在打开的 Blender 窗口里做了未保存手调，或需要把后台验证好的节点写回现场时，按以下两条路径接手。
+
+### 路径 A：接手已打开的 Blender 窗口（`session-live`）
+
+1. 在该 Blender 窗口的 Python Console 把项目 `tools/geometry_session_host` 加入模块路径，调用 `live.attach('<新控制目录绝对路径>')`。
+2. 在终端查看附接身份和当前上下文指纹，再启动几何队列：
+
+```powershell
+$ctl = './blenderctl.ps1'
+$liveDir  = 'work/audit/<batch>/'
+$queueDir = 'work/audit/<batch>/'
+$attachId = (Get-Content -Raw (Join-Path $liveDir 'attach.json') | ConvertFrom-Json).attach_id
+
+# 读取当前窗口上下文指纹
+$st = & $ctl geometry session-live --session-dir $liveDir --attach-id $attachId --operation status | ConvertFrom-Json
+$ctxHash = $st.data.context_sha256
+
+# 启动受管几何队列
+$started = & $ctl geometry session-live --session-dir $liveDir --attach-id $attachId --operation start --expected-context $ctxHash --queue-dir $queueDir --wait-seconds 15 | ConvertFrom-Json
+$geoId = $started.data.geometry_id
+```
+
+3. 通过 `geometry session` 在 `$queueDir` 执行 `capture`、后台 `geometry run` 和 `apply`（见下方交接步骤）。
+4. 完成后运行 `geometry session-live --session-dir $liveDir --attach-id $attachId --operation stop --geometry-id $geoId --wait-seconds 15` 停掉队列，Blender 窗口和当前文档保持打开。等待超时返回 `pending` 时，带着原 `--request-id` 用 `--operation result` 取回原结果。
+
+### 路径 B：从保存文件开独立会话（`session-host`）
+
+在第一个终端前台启动独立工作副本会话，在第二个终端读写队列：
+
+```powershell
+# 终端 1：启动独立会话宿主
+& './blenderctl.ps1' geometry session-host --file $src --expected-sha256 $sha --session-dir $queueDir
+```
+
+```powershell
+# 终端 2：读取 session_id，捕获、后台运行、写回并停止
+$ctl = './blenderctl.ps1'
+$sessionId = (Get-Content -Raw (Join-Path $queueDir 'host-ready.json') | ConvertFrom-Json).session_id
+
+# 1. 捕获现场快照、manifest、resources 与 baseline
+& $ctl geometry session --session-dir $queueDir --session-id $sessionId --session-action capture --payload '<LOCAL_PATH>/work\capture.json' --wait-seconds 15
+
+# 2. 用捕获返回的快照路径、SHA256 与资源运行后台 geometry run（此处省略）
+
+# 3. 验证通过后，带着 baseline、candidate 与 report 描述符写回现场
+& $ctl geometry session --session-dir $queueDir --session-id $sessionId --session-action apply --payload '<LOCAL_PATH>/work\apply.json' --wait-seconds 15
+
+# 4. 核对回执 status=applied 且 outcome=passed，再停止宿主
+& $ctl geometry session --session-dir $queueDir --session-id $sessionId --session-action stop --wait-seconds 15
+```
+
+- 交接期间如果窗口现场发生了新的外部手调，`apply` 会按整场景 `baseline` 自动拦截旧候选；重新 `capture` 取最新快照后再跑一次即可。
+- `apply` 返回 `pending` 时保留 `request_id`，用 `--request-id` 查询原结果。
+- 耗时较长的非时序后台作业需要续跑时，把原 `geometry run` 参数加上 `--resume <geometry-progress.json> --resume-sha256 <SHA>`，新作业会跳过已完成目标并接着跑剩余目标。

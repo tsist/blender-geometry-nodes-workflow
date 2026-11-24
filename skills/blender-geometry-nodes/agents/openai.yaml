@@ -1,0 +1,5 @@
+interface:
+  display_name: "Blender 几何节点"
+  short_description: "制作可调参的几何节点、检查字段与实例、烘焙受管缓存并接手现场窗口"
+  default_prompt: "用 blenderctl 检查场景，搭建清晰接口的程序化几何节点或受管缓存，并做独立重开验收。"
+  default_prompt: "Use $blender-geometry-nodes for this Blender workflow task."

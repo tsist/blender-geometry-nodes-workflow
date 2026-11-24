@@ -1,29 +1,71 @@
-# 观察与验收
+# 求值检查与验收
 
-## 实际观察
+几何节点交付前，按「结构检查 → 求值观察 → 冷重开复查 → 画面确认」四层逐项过关，把技术数据和视觉效果都核实清楚。
 
-结构层检查节点类型、接口、动态 socket、多输入顺序、组引用与依赖；实例层检查公开参数读回、消费者和隔离；求值层分别记录原始与求值输出、实例、组件、域、边界及 VIEWPORT/RENDER 环境。
+## 一、分三层做只读检查
 
-中间观察必须指明节点路径、geometry 或 field、组件、域与采样上下文。若通过评估副本重路由或捕获属性，确保原图不变且临时数据清理；有限样本不能证明全体属性或任意造型正确。实际入口不能观察的项目报 unsupported 或 not_run，不能拿静态 socket 默认值冒充字段结果。
+用 `geometry inspect --compact` 读取工作候选，分三层核对结果：
 
-当前observation使用group_path表示真实嵌套实例；repeat_zone为RepeatOutput节点id，iteration零基。字段同时指定geometry_node/geometry_socket及domain，原modifier参数模式需完整保留。实证楼梯轮1的level字段为2。VIEWPORT报告与实际RENDER图分开。Blender5.2.1 synthetic instances PointCloud的position RNA不可读，明确unsupported；实例原点由实际instance_transform.value.translation派生，不采内存异常值或扩大容差掩盖。
+1. **结构层**：核对节点真实 `bl_idname`、公开接口 `interface`、动态端口、多输入连线顺序、嵌套组引用与外部 `resources` 清单。
+2. **实例层**：核对修改器公开参数读回值、常量与命名属性绑定模式（`parameter_state`）、对象消费者的隔离或共享关系，以及零用户数据的 `retained_ids` 记录。
+3. **求值层**：分别核对原始输入网格、修改器求值后的网格、实例列表、几何组件、属性域样本和整体外包尺寸。
 
-保存后由独立 Blender 进程重开，核对参数、接口、链接、共享及最终结果。视觉验收查看真实整体与必要局部预览，并比较参数扰动；FINISHED、非空输出、节点存在和插件注册均不单独构成通过。
+## 二、写精准的 `observations` 观察清单
 
-## 本阶段案例与工具证据
+排查具体节点或抽查中间结果时，给 `geometry inspect` 传入 `--observations <observations.json>`（或写进 `geometry.inspect` / `geometry.run` 的 JSON 请求）。观察器会在隔离副本里重路由和捕获属性，原图和原修改器参数模式保持不变。
 
-按正式需求验证三个自建工程：
+```json
+[
+  {
+    "id": "first-tread",
+    "object": "SpiralStair",
+    "modifier": "Geometry Workflow",
+    "node": "placed_tread",
+    "socket": "Geometry",
+    "repeat_zone": "repeat_out",
+    "iteration": 0
+  },
+  {
+    "id": "second-level",
+    "object": "SpiralStair",
+    "modifier": "Geometry Workflow",
+    "node": "level",
+    "socket": "Value",
+    "geometry_node": "placed_tread",
+    "repeat_zone": "repeat_out",
+    "iteration": 1,
+    "domain": "POINT",
+    "type": "FLOAT",
+    "attribute": "qa_level",
+    "limit": 16
+  }
+]
+```
 
-- 螺旋楼梯：中心柱、踏步、外侧立柱、连续扶手；16级、最高踏步上表面提升3m、踏步外缘直径2m、累计旋转360°。明确高度/级数分配及入口方向，扶手另计，同时报告整体外包尺寸；Repeat 必须参与实际反馈。
-- 曲线护栏：约12m S形平面路径，高1m、间距1m，验证路径、间距、高度及截面的实际变化。
-- 表面散布：自建草簇、石块和10m×10m起伏地表，验证密度、种子、尺寸与坡度限制，检查实例和实际属性域。
+写观察项时注意四点：
 
-工具验收另覆盖兼容与不兼容迁移、核心手改提示、外部用户区保护、已有图复制/接管、嵌套隔离与显式共享、每目标部分成功、输入 SHA 冲突、取消恢复、GUI 未保存状态与外部变化检测。后台与当前会话分别通过，不能由一条入口的结果推断另一条。
+- **字段必须绑几何上下文**：查字段输出时同时填 `node`、`socket`、`geometry_node`（需要时加 `geometry_socket`）、`domain`、`type` 和 `attribute`，让观察器在真实几何上捕获样本。
+- **嵌套与循环写清路径**：节点在子组内时填 `group_path`（稳定组节点 ID 数组）；查 `Repeat` 某一轮时填 `repeat_zone`（对应 `RepeatOutput` 节点 ID）和从零开始的 `iteration`。
+- **控制采样量**：`limit` 取 `1` 到 `64`，挑有代表性的元素抽查。
+- **按真实载体读实例原点**：实例位置直接从实例变换 `instance_transform` 的平移分量读取，实例数量看实例域条目数，把实例统计和网格顶点数分开记录。
 
-记录 pass/fail/not_run/not_applicable、具体证据路径、版本及边界。资源/时间/调用次数和返工实测后才比较效率。交付源码、可安装包、公共合同、专用技能、三个可编辑工程及依赖、参数对比、预览和复现/恢复报告；安装或外部发布仍按当前授权处理。
+## 三、冷重开与画面对照
 
-## 技能本身
+- **另起进程冷重开**：每次 `geometry run` 都会由独立 Blender 进程重开候选，复核绑定、参数、非目标对象、真实几何和 `observations`；时序任务额外比对打乱帧序的缓存样本。看报告时同时核对 `status`、`finalization` 和 `independent_reopen` 均为 `passed`。
+- **视口数据和渲染画面分开看**：`geometry inspect` 反映 `VIEWPORT` 视口求值。定型前开启 `preview`（最长边 2048 像素以内）或提交实际渲染，看整体与关键局部的 `RENDER` 画面。
+- **做一次参数扰动对照**：改一到两个核心公开参数（如数量、间距、高度、随机种子或坡度上限），出前后两张同机位对照图，亲眼确认规则真的生效且零件无穿插、悬空或破面。
 
-quick_validate只证明格式、命名和脚手架检查，链接存在只证明可找到文件。独立行为演练另保存现实请求/真实job/报告，评估入口发现、保护边界、真实观察及诚实交付；未完成演练不能因格式通过宣称技能验收。
+## 四、常见几何类型的核对重点
 
-原本机阶段已完成两入口及工具机器验收、独立非recipe Repeat图演练和三案例用户技术展示认可；公开范围见[验收说明](https://github.com/tsist/blender-geometry-nodes-workflow/blob/main/docs/VALIDATION.md)及[发布复验](https://github.com/tsist/blender-geometry-nodes-workflow/blob/main/docs/RELEASE_VERIFICATION.md)。私人审计/WM不随技能发布。原生360节点创建发现、未验功能、有限属性样本和资源采样的限制保持；历史缺失的原型关闭receipt及单独Start按钮视觉not_run不因用户认可变成passed。
+| 类型 | 重点核对项 |
+| --- | --- |
+| 阵列与 Repeat 结构（如楼梯） | 总高、级数、外径、旋转角和整体外包尺寸；首轮与中间轮 `Repeat` 状态；立柱、踏步与扶手衔接无穿帮 |
+| 曲线路径排布（如护栏、管线） | 路径长度与重采样间距；拐弯处截面扭转与法线朝向；拖动曲线或改间距后对象同步更新 |
+| 表面散布（如草簇、碎石） | 密度、随机种子、缩放区间与坡度遮罩；实例数量与实例原点贴地情况；地表属性域采样准确 |
+| 时序模拟与烘焙（如粒子、生长） | 帧域与 `fps` 一致；首帧、中段转折帧和末帧都有观察样本；`cache_validation`、乱序 `cache_replay`、`cache_read_snapshot` 与代表帧重渲全部通过 |
+
+## 五、下游交接前自检
+
+- **交可编辑主件**：工作副本冷重开通过，公开输入和材质槽命名直观，原文件保持完好。
+- **交派生固定网格**：从主件另存独立网格副本，标明来源主件和参数快照，跑 `model inspect --qa-profile game`（或 `render`）确认零负缩放、零空材质槽和正确法线，再交给 UV、材质或审核部门。
+- **交时序缓存包**：工程副本、独占磁盘缓存目录与 `cache_manifest` 配套齐全，在新根目录跑通一次公共 `geometry.inspect` 与代表帧渲染后再交给灯光或渲染部门。
