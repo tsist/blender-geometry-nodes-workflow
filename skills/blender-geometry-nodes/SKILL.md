@@ -7,7 +7,7 @@ metadata:
 
 # Blender 几何节点
 
-本技能负责制作可反复调参的程序化几何节点、受管模拟与烘焙缓存，属于[建模部门](https://github.com/tsist/blender-ai-workflow/blob/main/skills/blender-work-methodology/references/departments/modeling.md)。凡是后续要频繁改数量、改间距、沿曲线排布、在表面散布或做跨帧时序演化的结构，都用本技能把规则封装成清晰的修改器接口，再按需要派生给下游。
+本技能负责制作可反复调参的程序化几何节点、受管模拟与烘焙缓存，属于[建模部门](../blender-work-methodology/references/departments/modeling.md)。凡是后续要频繁改数量、改间距、沿曲线排布、在表面散布或做跨帧时序演化的结构，都用本技能把规则封装成清晰的修改器接口，再按需要派生给下游。
 
 ## 怎么做
 
@@ -34,10 +34,10 @@ $batch = 'work/audit/<batch>/'
 $jobs  = Join-Path $batch 'jobs'
 New-Item -ItemType Directory -Path $jobs -Force | Out-Null
 
-$src = '<PROJECT_ROOT>/work\fence\source.blend'
+$src = '<PROJECT_ROOT>\work\fence\source.blend'
 $sha = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLowerInvariant()
 
-& $ctl --jobs-dir $jobs --compact geometry inspect $src --expected-sha256 $sha --resources '<PROJECT_ROOT>/work\fence\resources.json' --discover
+& $ctl --jobs-dir $jobs --compact geometry inspect $src --expected-sha256 $sha --resources '<PROJECT_ROOT>\work\fence\resources.json' --discover
 ```
 
 ### 第二步：搭好外层面板和受管核心
@@ -50,8 +50,8 @@ $sha = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLowerInvariant(
 
 ```powershell
 & $ctl --jobs-dir $jobs --compact geometry run `
-  --manifest '<PROJECT_ROOT>/work\fence\manifest.json' `
-  --resources '<PROJECT_ROOT>/work\fence\resources.json' `
+  --manifest '<PROJECT_ROOT>\work\fence\manifest.json' `
+  --resources '<PROJECT_ROOT>\work\fence\resources.json' `
   --file $src --expected-sha256 $sha
 ```
 
@@ -112,4 +112,4 @@ $sha = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLowerInvariant(
 - [受管时序与磁盘缓存](references/temporal.md)
 - [求值检查与验收](references/acceptance.md)
 - [契约文档、Schema 与知识库索引](references/sources.md)
-- 公共 CLI 调用与批次管理见 [blender-cli](../blender-cli/SKILL.md)；建模部门交接与审看节奏见[建模部门](https://github.com/tsist/blender-ai-workflow/blob/main/skills/blender-work-methodology/references/departments/modeling.md)。
+- 公共 CLI 调用与批次管理见 [blender-cli](../blender-cli/SKILL.md)；建模部门交接与审看节奏见[建模部门](../blender-work-methodology/references/departments/modeling.md)。

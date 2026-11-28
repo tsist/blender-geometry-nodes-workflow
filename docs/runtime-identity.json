@@ -1,7 +1,7 @@
 {
   "cli_version": "0.55.0",
   "addon_version": "0.1.1",
-  "implementation_sha256": "37a7e0a4816ac883a9f2397840aef199698592428324c22744ae839a859ce8cc",
+  "implementation_sha256": "10579e5249840fb15d728270b0d7ceab146dd1f8e8ff4a4043fc4c27ad01ec09",
   "runtime_documents": [
     {
       "file": "tools/blenderctl/adaptive_sampling.py",
@@ -553,31 +553,43 @@
     },
     {
       "file": "tools/geometry_nodes_workflow_addon/__init__.py",
-      "sha256": "e11270603a8c0be4b8a5ad47ba414c0c8247cb69b65d967ce62560896e0bb2b4"
+      "sha256": "d909b69d58b10987e17218e7ae1e0b24f95b645ff0f7bfe3597e61d111d772f8"
+    },
+    {
+      "file": "tools/geometry_nodes_workflow_addon/artist_recipes.py",
+      "sha256": "e06c302e2f8787c4d1ce12ea2efb2ab256a1a8a59a452921ecbbf3dd69ec4515"
+    },
+    {
+      "file": "tools/geometry_nodes_workflow_addon/cache_worker.py",
+      "sha256": "4857da1809554e1245d43c95b60fde3b35732c81ba9df09b5ccda37d79503f33"
     },
     {
       "file": "tools/geometry_nodes_workflow_addon/contract.py",
-      "sha256": "3ef41665dc282e4983601e5d295e68557ee1ab3d76772bcdf2b49b9d12e95c0a"
+      "sha256": "02c8a5f2109c42e7c45663cfa438804304b0bfd655a279f8cfd1425b0cea234b"
     },
     {
       "file": "tools/geometry_nodes_workflow_addon/core.py",
-      "sha256": "fa214ead5d172389baf105120b10b3461725288fd445223bf9d2a3bb584f07fb"
+      "sha256": "e7c6b8da9459713084a190e9835857ace1476aa57f751a09f88f3a7906a973a8"
     },
     {
       "file": "tools/geometry_nodes_workflow_addon/inspection.py",
-      "sha256": "b949dfda19b83b589d805bdfd72d430601e687358b5cccd65fc15227af3118b9"
+      "sha256": "91d7e0bd550ddc7fd30bf1cb49a0cbab6db4fb7f204fbf55a82e3882ebe8d950"
     },
     {
       "file": "tools/geometry_nodes_workflow_addon/recipes.py",
-      "sha256": "d66733930ab900c66fb9fca0dd8ad3de8d273814d606eabc8476af71f1982dbb"
+      "sha256": "208c16a2fd360725bf7c6157376798cbca8c1a76049d00896d8c217959ab7405"
+    },
+    {
+      "file": "tools/geometry_nodes_workflow_addon/render_inspection.py",
+      "sha256": "c31b39b31536e47ce626feb1b37c1291f5b7cf00dfc7f7351bb0bb0a733b437b"
     },
     {
       "file": "tools/geometry_nodes_workflow_addon/session.py",
-      "sha256": "8ddfef021bcc81b1bc0d2e2507a0c57985fb2bd256103375b8861142b077570e"
+      "sha256": "e176fcf39355fcb3b9c1d0ce24304ce225a6819634552d8a50b4281ea0a20833"
     },
     {
       "file": "tools/geometry_nodes_workflow_addon/ui.py",
-      "sha256": "a97ddb23158a2166700462f27089df81f4d467d149b64c4d08e7b5a687ccccfe"
+      "sha256": "115f1d456e133b1a061f7a8bcb2c8746401375baf9f389667feb1ffd39f25a5f"
     }
   ],
   "extension_archive": {

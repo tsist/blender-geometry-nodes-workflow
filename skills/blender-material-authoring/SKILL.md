@@ -7,7 +7,7 @@ metadata:
 
 # Blender 材质与贴图制作
 
-本技能属于 [UV 与材质部门](https://github.com/tsist/blender-ai-workflow/blob/main/skills/blender-work-methodology/references/departments/surfacing.md)，负责把定稿白模做出经得起近景和换光检验的材质与可移植贴图。开工前先确认白模与 UV 已定稿，形体一旦改动，UV 与烘焙贴图都要重来。实际读写 `.blend` 与跑后台作业时，配合 [blender-cli](../blender-cli/SKILL.md) 执行。
+本技能属于 [UV 与材质部门](../blender-work-methodology/references/departments/surfacing.md)，负责把定稿白模做出经得起近景和换光检验的材质与可移植贴图。开工前先确认白模与 UV 已定稿，形体一旦改动，UV 与烘焙贴图都要重来。实际读写 `.blend` 与跑后台作业时，配合 [blender-cli](../blender-cli/SKILL.md) 执行。
 
 ## 第一步：查接口、核输入、定参考
 

@@ -84,12 +84,12 @@ $ctl = './blenderctl.ps1'
 $sessionId = (Get-Content -Raw (Join-Path $queueDir 'host-ready.json') | ConvertFrom-Json).session_id
 
 # 1. 捕获现场快照、manifest、resources 与 baseline
-& $ctl geometry session --session-dir $queueDir --session-id $sessionId --session-action capture --payload '<LOCAL_PATH>/work\capture.json' --wait-seconds 15
+& $ctl geometry session --session-dir $queueDir --session-id $sessionId --session-action capture --payload 'F:\work\capture.json' --wait-seconds 15
 
 # 2. 用捕获返回的快照路径、SHA256 与资源运行后台 geometry run（此处省略）
 
 # 3. 验证通过后，带着 baseline、candidate 与 report 描述符写回现场
-& $ctl geometry session --session-dir $queueDir --session-id $sessionId --session-action apply --payload '<LOCAL_PATH>/work\apply.json' --wait-seconds 15
+& $ctl geometry session --session-dir $queueDir --session-id $sessionId --session-action apply --payload 'F:\work\apply.json' --wait-seconds 15
 
 # 4. 核对回执 status=applied 且 outcome=passed，再停止宿主
 & $ctl geometry session --session-dir $queueDir --session-id $sessionId --session-action stop --wait-seconds 15

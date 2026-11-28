@@ -3,7 +3,9 @@ import copy
 import hashlib
 import json
 import math
+import os
 import uuid
+from pathlib import Path
 import bpy
 from .contract import WorkflowError, normalize_blueprint
 
@@ -15,12 +17,31 @@ CORE_NODE_ID = 'gnw_core'
 INTERFACE = 'gnw_interface'
 BASELINE = 'gnw_baseline'
 GENERATED = 'gnw_generated_state'
+FOREACH_INPUT = 'GeometryNodeForeachGeometryElementInput'
+FOREACH_OUTPUT = 'GeometryNodeForeachGeometryElementOutput'
+FOREACH_ITEMS = {'Input': 'input_items', 'Main': 'main_items', 'Generation': 'generation_items'}
+
+
+def _library_file(library):
+    return str(Path(bpy.path.abspath(library.filepath, library=library.parent)).resolve())
+
+
+def _id_library(value):
+    override = value.override_library
+    return value.library or (override.reference.library if override and override.reference else None)
 
 
 def plain(value):
     if isinstance(value, bpy.types.ID):
         kind = {'Object': 'OBJECT', 'Collection': 'COLLECTION', 'Material': 'MATERIAL', 'Image': 'IMAGE', 'GeometryNodeTree': 'GROUP'}.get(value.bl_rna.identifier)
-        if kind: return {'kind': kind, 'name': value.name}
+        if kind:
+            result = {'kind': kind, 'name': value.name}
+            library = _id_library(value)
+            if library:
+                result['library_file'] = _library_file(library)
+                if value.override_library:
+                    result['override'] = True
+            return result
         return {'id_type': value.bl_rna.identifier, 'name': value.name,
                 'library': value.library.filepath if value.library else None}
     if value is None or type(value) in (str, bool, int): return value
@@ -38,18 +59,31 @@ def plain(value):
 def _dump(value): return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
 
 
-def _local(tree):
+def _graph_value(value):
+    state = plain(value)
+    if isinstance(value, bpy.types.ID) and 'library_file' in state:
+        # Library IDs have unique names in a project. Resource checks bind their files separately.
+        state.pop('library_file')
+        state['library'] = _id_library(value).name
+    return state
+
+
+def _local(tree, allow_dynamic=False):
     if tree.library or tree.override_library:
         raise WorkflowError('UNSUPPORTED', 'Linked/override node group is protected: ' + tree.name)
     if tree.bl_idname != 'GeometryNodeTree': raise WorkflowError('INVALID_REQUEST', 'GeometryNodeTree required')
     if tree.animation_data:
         raise WorkflowError('UNSUPPORTED', 'Animated/driven node groups require the later animation workflow')
-    if any(any(term in node.bl_idname for term in ('Simulation', 'Bake')) for node in tree.nodes):
+    if not allow_dynamic and any(any(term in node.bl_idname for term in ('Simulation', 'Bake')) for node in tree.nodes):
         raise WorkflowError('UNSUPPORTED', 'Simulation/Bake groups are a later phase')
 
 
 def socket_find(sockets, selector):
-    matches = [s for s in sockets if s.identifier == selector]
+    prefix, separator, name = selector.partition(':')
+    if separator and prefix in FOREACH_ITEMS:
+        matches = [s for s in sockets if s.identifier.startswith(prefix + '_') and s.name == name]
+    else:
+        matches = [s for s in sockets if s.identifier == selector]
     if not matches: matches = [s for s in sockets if s.name == selector]
     if len(matches) != 1: raise WorkflowError('CONFLICT' if matches else 'NOT_FOUND', 'Socket must resolve uniquely: ' + selector)
     socket = matches[0]
@@ -82,8 +116,6 @@ def _set(owner, key, value):
 def _socket_value(socket, value):
     prop = socket.bl_rna.properties.get('default_value')
     if prop and prop.type == 'POINTER':
-        if value is not None and (not isinstance(value, dict) or set(value) != {'kind', 'name'}):
-            raise WorkflowError('INVALID_REQUEST', 'Pointer input requires explicit kind/name')
         setattr(socket, 'default_value', _resource(value) if value is not None else None)
     else: _set(socket, 'default_value', value)
 
@@ -98,13 +130,93 @@ def _order_links(links):
 
 
 def _resource(spec, groups=None):
-    if spec['kind'] == 'GROUP' and groups and spec['name'] in groups: return groups[spec['name']]
+    if (not isinstance(spec, dict) or not {'kind', 'name'} <= spec.keys() or
+            spec.keys() - {'kind', 'name', 'library_file', 'override'}):
+        raise WorkflowError('INVALID_REQUEST', 'Pointer input requires explicit kind/name and optional library_file')
+    library_file = spec.get('library_file')
+    if library_file and (not isinstance(library_file, str) or not Path(library_file).is_absolute()):
+        raise WorkflowError('INVALID_REQUEST', 'Resource library_file must be an absolute path')
+    if 'override' in spec and (type(spec['override']) is not bool or not library_file):
+        raise WorkflowError('INVALID_REQUEST', 'Override resource requires an explicit library_file')
+    if not library_file and spec['kind'] == 'GROUP' and groups and spec['name'] in groups:
+        return groups[spec['name']]
+    if not isinstance(spec['kind'], str) or not isinstance(spec['name'], str):
+        raise WorkflowError('INVALID_REQUEST', 'Resource kind and name must be strings')
     collection = {'OBJECT': bpy.data.objects, 'COLLECTION': bpy.data.collections, 'MATERIAL': bpy.data.materials,
-                  'IMAGE': bpy.data.images, 'GROUP': bpy.data.node_groups}[spec['kind']]
-    item = collection.get(spec['name'])
-    if item is None: raise WorkflowError('NOT_FOUND', 'Missing resource: ' + spec['name'])
-    if item.library or item.override_library: raise WorkflowError('UNSUPPORTED', 'Linked/override resource is not supported')
+                  'IMAGE': bpy.data.images, 'GROUP': bpy.data.node_groups}.get(spec['kind'])
+    if collection is None:
+        raise WorkflowError('INVALID_REQUEST', 'Unknown resource kind or invalid name')
+    candidates = []
+    for item in collection:
+        if item.name != spec['name']:
+            continue
+        library = _id_library(item)
+        if library_file and (not library or os.path.normcase(_library_file(library)) != os.path.normcase(str(Path(library_file).resolve()))
+                             or bool(item.override_library) != spec.get('override', False)):
+            continue
+        candidates.append(item)
+    if len(candidates) != 1:
+        raise WorkflowError('CONFLICT' if candidates else 'NOT_FOUND', 'Resource name must resolve uniquely: ' + spec['name'])
+    item = candidates[0]
+    if item.is_missing:
+        raise WorkflowError('NOT_FOUND', 'Linked resource data is missing: ' + item.name)
+    if _id_library(item) and spec['kind'] not in {'OBJECT', 'COLLECTION'}:
+        raise WorkflowError('UNSUPPORTED', 'Only linked Object and Collection IDs are supported as read-only GN references')
     return item
+
+
+def foreach_zones(tree):
+    """Serialize native zone declaration. Dynamic links use Input:/Main:/Generation: names."""
+    declarations = []
+    for node in tree.nodes:
+        if node.bl_idname != FOREACH_INPUT:
+            continue
+        output = node.paired_output
+        if output is None:
+            raise WorkflowError('CONFLICT', 'Unpaired For Each input: ' + node.name)
+        row = {'input': node.get(NODE_ID, node.name), 'output': output.get(NODE_ID, output.name), 'domain': output.domain}
+        for key in FOREACH_ITEMS.values():
+            row[key] = []
+            for item in getattr(output, key):
+                spec = {'name': item.name, 'type': item.socket_type}
+                if key == 'generation_items':
+                    spec['domain'] = item.domain
+                row[key].append(spec)
+        declarations.append(row)
+    return declarations
+
+
+def foreach_zone_links(tree):
+    """Return blueprint links with stable socket labels through native item recreation."""
+    def selector(node, socket):
+        prefix = socket.identifier.partition('_')[0]
+        if node.bl_idname in (FOREACH_INPUT, FOREACH_OUTPUT) and prefix in FOREACH_ITEMS:
+            return prefix + ':' + socket.name
+        return socket.identifier
+
+    return [
+        {'from': [link.from_node.get(NODE_ID, link.from_node.name), selector(link.from_node, link.from_socket)],
+         'to': [link.to_node.get(NODE_ID, link.to_node.name), selector(link.to_node, link.to_socket)]}
+        for link in tree.links
+        if link.from_node.bl_idname in (FOREACH_INPUT, FOREACH_OUTPUT) or
+        link.to_node.bl_idname in (FOREACH_INPUT, FOREACH_OUTPUT)
+    ]
+
+
+def _build_foreach_zone(spec, inp, out):
+    out.domain = spec['domain']
+    for key in FOREACH_ITEMS.values():
+        items = getattr(out, key)
+        items.clear()
+        for row in spec[key]:
+            try:
+                item = items.new(row['type'], row['name'])
+            except (TypeError, RuntimeError) as exc:
+                raise WorkflowError('INVALID_REQUEST', str(exc)) from exc
+            if 'domain' in row:
+                _set(item, 'domain', row['domain'])
+    if not inp.pair_with_output(out) or inp.paired_output != out:
+        raise WorkflowError('VALIDATION_FAILED', 'For Each pairing failed')
 
 
 def _interface(tree, specs):
@@ -147,8 +259,13 @@ def _tree_state(tree, trail=()):
     rows = []
     for node in tree.nodes:
         props = {}
+        if node.bl_idname in ('GeometryNodeSimulationInput', FOREACH_INPUT):
+            paired = node.paired_output
+            props['paired_output'] = paired.get(NODE_ID, paired.name) if paired else None
         for prop in node.bl_rna.properties:
             key = prop.identifier
+            if node.bl_idname == FOREACH_OUTPUT and key in ('active_input_index', 'active_generation_index', 'active_main_index', 'inspection_index'):
+                continue
             if prop.is_readonly or key in ('rna_type', 'name', 'location', 'location_absolute', 'width', 'width_hidden', 'height', 'dimensions', 'select', 'parent', 'color', 'use_custom_color', 'label', 'hide', 'show_options', 'show_preview', 'show_texture'):
                 continue
             if prop.type == 'COLLECTION':
@@ -159,13 +276,13 @@ def _tree_state(tree, trail=()):
                 continue
             if key == 'node_tree' and node.node_tree: props[key] = _tree_state(node.node_tree, trail)
             elif prop.type in ('BOOLEAN', 'INT', 'FLOAT', 'ENUM', 'STRING', 'POINTER'):
-                props[key] = plain(getattr(node, key))
+                props[key] = _graph_value(getattr(node, key))
         rows.append({'id': node.get(NODE_ID, node.name), 'name': node.name, 'type': node.bl_idname,
                      'properties': props, 'inputs': [{'identifier': s.identifier, 'name': s.name,
                                                        'type': s.bl_idname, 'available': not s.is_unavailable,
-                                                       'default': plain(s.default_value) if hasattr(s, 'default_value') else None} for s in node.inputs],
+                                                       'default': _graph_value(s.default_value) if hasattr(s, 'default_value') else None} for s in node.inputs],
                      'outputs': [{'identifier': s.identifier, 'name': s.name, 'type': s.bl_idname,
-                                  'default': plain(s.default_value) if hasattr(s, 'default_value') else None} for s in node.outputs],
+                                  'default': _graph_value(s.default_value) if hasattr(s, 'default_value') else None} for s in node.outputs],
                      'custom_properties': {k: plain(v) for k, v in node.items() if not k.startswith('gnw_')}})
     links = [{'from': [l.from_node.get(NODE_ID, l.from_node.name), l.from_socket.identifier],
               'to': [l.to_node.get(NODE_ID, l.to_node.name), l.to_socket.identifier],
@@ -180,11 +297,11 @@ def _tree_state(tree, trail=()):
 def tree_fingerprint(tree): return hashlib.sha256(_dump(_tree_state(tree)).encode()).hexdigest()
 
 
-def copy_tree_isolated(tree):
+def copy_tree_isolated(tree, allow_dynamic=False):
     """Recursively copy the requested core graph; no original group is changed."""
     clones = {}
     def clone(source, trail=()):
-        _local(source)
+        _local(source, allow_dynamic=allow_dynamic)
         if source.as_pointer() in trail: raise WorkflowError('CONFLICT', 'Recursive core group')
         if source.as_pointer() in clones: return clones[source.as_pointer()]
         result = source.copy(); clones[source.as_pointer()] = result
@@ -209,7 +326,8 @@ def build_graph(blueprint, name=None):
         _interface(tree, spec['interface'])
         nodes = {}
         for row in spec['nodes']:
-            if any(s in row['type'] for s in ('Simulation', 'Bake')):
+            if any(s in row['type'] for s in ('Simulation', 'Bake')) and row['type'] not in (
+                    'GeometryNodeSimulationInput', 'GeometryNodeSimulationOutput', 'GeometryNodeBake'):
                 raise WorkflowError('UNSUPPORTED', 'Simulation/Bake is a later phase')
             # Built-in node RNA lookup via Node.bl_rna_get_subclass_py returns
             # None on this 5.2 runtime, including MeshCube/GroupInput. The
@@ -227,7 +345,7 @@ def build_graph(blueprint, name=None):
                     raise WorkflowError('INVALID_REQUEST', 'Writable RNA pointer required: ' + key)
                 value = _resource(resource, {**groups, **nested})
                 if key == 'node_tree':
-                    _local(value)
+                    _local(value, allow_dynamic=value in groups.values() or value in nested.values())
                     if value == tree or value.contains_tree(tree): raise WorkflowError('CONFLICT', 'Recursive node group')
                     # Explicit local external group references are isolated as part of core.
                     if value not in groups.values(): value = copy_tree_isolated(value)
@@ -244,6 +362,26 @@ def build_graph(blueprint, name=None):
                 try: out.repeat_items.new(item['type'], item['name'])
                 except (TypeError, RuntimeError) as exc: raise WorkflowError('INVALID_REQUEST', str(exc)) from exc
             inp.pair_with_output(out)
+        for zone in spec.get('simulation_zones', []):
+            inp, out = nodes[zone['input']], nodes[zone['output']]
+            out.state_items.clear()
+            for spec_item in zone['items']:
+                try: item = out.state_items.new(spec_item['type'], spec_item['name'])
+                except (TypeError, RuntimeError) as exc: raise WorkflowError('INVALID_REQUEST', str(exc)) from exc
+                if 'attribute_domain' in spec_item: _set(item, 'attribute_domain', spec_item['attribute_domain'])
+            paired = inp.pair_with_output(out)
+            if paired is False or inp.paired_output != out:
+                raise WorkflowError('VALIDATION_FAILED', 'Simulation pairing failed')
+        for zone in spec.get('foreach_zones', []):
+            _build_foreach_zone(zone, nodes[zone['input']], nodes[zone['output']])
+        for bake in spec.get('bake_nodes', []):
+            node = nodes[bake['node']]
+            node.bake_items.clear()
+            for spec_item in bake['items']:
+                try: item = node.bake_items.new(spec_item['type'], spec_item['name'])
+                except (TypeError, RuntimeError) as exc: raise WorkflowError('INVALID_REQUEST', str(exc)) from exc
+                for key in ('attribute_domain', 'is_attribute'):
+                    if key in spec_item: _set(item, key, spec_item[key])
         for row in spec['nodes']:
             for selector, value in row.get('inputs', {}).items(): _socket_value(socket_find(nodes[row['id']].inputs, selector), value)
         ordered_links = {}
@@ -311,14 +449,17 @@ def _restore_parameter_state(modifier, state):
             else: _set(item, field, value)
 
 
-def _write_parameter(modifier, key, value):
-    rows = interface_map(modifier.node_group)
-    if key not in rows or rows[key]['direction'] != 'INPUT' or rows[key]['type'] == 'NodeSocketGeometry':
+def _parameter_input(modifier, key):
+    row = interface_map(modifier.node_group).get(key)
+    if not row or row['direction'] != 'INPUT' or row['type'] == 'NodeSocketGeometry':
         raise WorkflowError('INVALID_REQUEST', 'Unknown writable public parameter: ' + key)
-    row = rows[key]
+    return row, _typed(modifier, row['identifier'])
+
+
+def _write_parameter(modifier, key, value):
+    row, item = _parameter_input(modifier, key)
     if type(value) in (int, float) and not row.get('min', -math.inf) <= value <= row.get('max', math.inf):
         raise WorkflowError('INVALID_REQUEST', 'Public parameter outside declared range: ' + key)
-    item = _typed(modifier, row['identifier'])
     mode = getattr(item, 'type', None)
     if mode is not None and mode != 'VALUE': raise WorkflowError('UNSUPPORTED', 'Attribute-bound input requires explicit field workflow: ' + key)
     if isinstance(value, dict): value = _resource(value)
@@ -330,6 +471,35 @@ def _write_parameter(modifier, key, value):
         else: _set(item, 'value', value)
     else:
         item['value'] = value
+
+
+def _write_parameter_binding(modifier, key, binding):
+    row, item = _parameter_input(modifier, key)
+    mode = binding['type']
+    current = getattr(item, 'type', None)
+    if mode == 'VALUE' and current in (None, 'VALUE'):
+        _write_parameter(modifier, key, binding['value'])
+        return
+
+    properties = item.bl_rna.properties
+    mode_property = properties.get('type')
+    if (not mode_property or mode_property.type != 'ENUM' or item.is_property_readonly('type')
+            or mode not in {option.identifier for option in mode_property.enum_items}):
+        raise WorkflowError('UNSUPPORTED', 'Public parameter does not support binding mode ' + mode + ': ' + key)
+    if mode == 'ATTRIBUTE':
+        attribute_property = properties.get('attribute_name')
+        socket = next((socket for socket in modifier.node_group.interface.items_tree
+                       if socket.item_type == 'SOCKET' and socket.identifier == row['identifier']), None)
+        if (not attribute_property or attribute_property.type != 'STRING' or item.is_property_readonly('attribute_name')
+                or getattr(socket, 'structure_type', None) == 'SINGLE'):
+            raise WorkflowError('UNSUPPORTED', 'Public parameter does not accept a named field: ' + key)
+        _set(item, 'type', mode)
+        _set(item, 'attribute_name', binding['attribute_name'])
+        if item.type != mode or item.attribute_name != binding['attribute_name']:
+            raise WorkflowError('VALIDATION_FAILED', 'Native named field binding did not round-trip: ' + key)
+    else:
+        _set(item, 'type', mode)
+        _write_parameter(modifier, key, binding['value'])
 
 
 def _restore_values(modifier, values):
@@ -429,6 +599,12 @@ def inspect_binding(object_name, modifier_name):
               'parameter_state': _parameter_state(modifier),
               'managed': wrapper.get(ROLE) == 'wrapper', 'target_id': wrapper.get(KEY), 'core': None}
     result['interfaces'] = result['interface']
+    def temporal(tree, seen):
+        if tree.as_pointer() in seen: return False
+        seen.add(tree.as_pointer())
+        return any(node.bl_idname in ('GeometryNodeSimulationInput', 'GeometryNodeSimulationOutput', 'GeometryNodeBake') or
+                   (getattr(node, 'node_tree', None) and temporal(node.node_tree, seen)) for node in tree.nodes)
+    result['has_temporal_nodes'] = bool(temporal(wrapper, set()))
     if result['managed']:
         core = _core_node(wrapper).node_tree
         result.update(core=core.name, core_sha256=tree_fingerprint(core), core_baseline_sha256=core.get(BASELINE),
@@ -437,10 +613,150 @@ def inspect_binding(object_name, modifier_name):
     return result
 
 
-def apply_target(target, before_evaluate=None):
+def has_temporal_nodes(tree, trail=()):
+    if tree is None: return False
+    pointer = tree.as_pointer()
+    if pointer in trail: raise WorkflowError('CONFLICT', 'Recursive temporal node graph')
+    return any(node.bl_idname in ('GeometryNodeSimulationInput', 'GeometryNodeSimulationOutput', 'GeometryNodeBake') or
+               (getattr(node, 'node_tree', None) and has_temporal_nodes(node.node_tree, (*trail, pointer))) for node in tree.nodes)
+
+
+def _native_copy(value):
+    if isinstance(value, bpy.types.ID): return value
+    if hasattr(value, 'to_dict'): return copy.deepcopy(value.to_dict())
+    if hasattr(value, 'to_list'): return copy.deepcopy(value.to_list())
+    if hasattr(value, 'to_tuple'): return value.to_tuple()
+    return copy.deepcopy(value)
+
+
+def _guard_modifier_animation_paths(obj, old):
+    """Reject unimplemented modifier-path migration before names/cache change."""
+    prefix = old.path_from_id()
+    def refers(path):
+        return isinstance(path, str) and (path == prefix or path.startswith(prefix + '.') or path.startswith(prefix + '['))
+    def action_curves(action, slot=None):
+        if action is None: return
+        for curve in getattr(action, 'fcurves', ()): yield curve
+        for layer in getattr(action, 'layers', ()):
+            for strip in layer.strips:
+                for bag in getattr(strip, 'channelbags', ()):
+                    if slot is None or bag.slot_handle == slot.handle:
+                        yield from bag.fcurves
+    ad = obj.animation_data
+    if ad:
+        if any(refers(curve.data_path) for curve in ad.drivers):
+            raise WorkflowError('UNSUPPORTED', 'Fresh modifier cannot migrate its input/control driver paths')
+        if any(refers(curve.data_path) for curve in action_curves(ad.action, getattr(ad, 'action_slot', None))):
+            raise WorkflowError('UNSUPPORTED', 'Fresh modifier cannot migrate its Action slot paths')
+        def nla(strips):
+            for strip in strips:
+                if any(refers(curve.data_path) for curve in action_curves(getattr(strip, 'action', None), getattr(strip, 'action_slot', None))):
+                    raise WorkflowError('UNSUPPORTED', 'Fresh modifier cannot migrate its NLA Action paths')
+                nla(getattr(strip, 'strips', ()))
+        for track in ad.nla_tracks: nla(track.strips)
+    seen = set(); owners = []
+    for prop in bpy.data.bl_rna.properties:
+        if prop.type != 'COLLECTION': continue
+        owners.extend(item for item in getattr(bpy.data, prop.identifier) if isinstance(item, bpy.types.ID))
+    while owners:
+        owner = owners.pop()
+        if owner.as_pointer() in seen: continue
+        seen.add(owner.as_pointer())
+        embedded = getattr(owner, 'node_tree', None)
+        if isinstance(embedded, bpy.types.ID): owners.append(embedded)
+        animation = getattr(owner, 'animation_data', None)
+        if not animation: continue
+        for curve in animation.drivers:
+            for variable in curve.driver.variables:
+                for target in variable.targets:
+                    if getattr(target, 'id', None) == obj and refers(getattr(target, 'data_path', '')):
+                        raise WorkflowError('UNSUPPORTED', 'Fresh modifier cannot migrate external driver target paths: ' + owner.name)
+
+
+def stage_fresh_modifier(obj, old, node_group):
+    """Stage a fresh cache owner while retaining the exact old modifier for rollback.
+
+    No update/evaluation or cache deletion. Unknown writable non-scalar RNA is
+    rejected before mutation; native typed inputs and supported user IDProps are
+    copied explicitly, never .bakes or global cache control/history.
+    """
+    if old.type != 'NODES' or old not in obj.modifiers[:] or obj.library or obj.override_library:
+        raise WorkflowError('UNSUPPORTED', 'Fresh modifier requires a local owned NODES target')
+    if not hasattr(obj.modifiers, 'move'):
+        raise WorkflowError('UNSUPPORTED', 'Object.modifiers.move is required for exact stack order')
+    _guard_modifier_animation_paths(obj, old)
+    scalar = {}
+    excluded = {'name', 'node_group', 'bake_target', 'bake_directory', 'bakes', 'is_active'}
+    for prop in old.bl_rna.properties:
+        if prop.is_readonly or prop.identifier in excluded: continue
+        if prop.type not in ('BOOLEAN', 'INT', 'FLOAT', 'STRING', 'ENUM'):
+            raise WorkflowError('UNSUPPORTED', 'Unmapped writable modifier RNA: ' + prop.identifier)
+        scalar[prop.identifier] = _native_copy(getattr(old, prop.identifier))
+    try: user_keys = list(old.keys())
+    except TypeError: user_keys = []  # Native 5.2 NodesModifier has no IDProperty storage.
+    user = {key: _native_copy(old[key]) for key in user_keys}
+    state = _parameter_state(old) if old.node_group else {}
+    active = [modifier for modifier in obj.modifiers if modifier.is_active]
+    if len(active) != 1: raise WorkflowError('UNSUPPORTED', 'Fresh modifier requires one unambiguous active stack entry')
+    token = {'object': obj, 'old': old, 'fresh': None, 'name': old.name,
+             'index': list(obj.modifiers).index(old), 'flags': {'show_viewport': old.show_viewport, 'show_render': old.show_render},
+             'active': active[0], 'active_was_old': active[0] == old,
+             'scalar_fields': sorted(scalar), 'user_property_keys': sorted(user), 'status': 'staging'}
+    try:
+        fresh = obj.modifiers.new('__GNW_fresh_' + uuid.uuid4().hex, 'NODES'); token['fresh'] = fresh
+        for name, value in scalar.items(): setattr(fresh, name, value)
+        fresh.node_group = node_group
+        # Preserve every matching native input/control field. New/removed graph
+        # interface keys retain the established _restore_parameter_state policy.
+        if state: _restore_parameter_state(fresh, state)
+        for key, value in user.items(): fresh[key] = value
+        obj.modifiers.move(len(obj.modifiers) - 1, token['index'])
+        old.name = '__GNW_retained_' + uuid.uuid4().hex
+        old.show_viewport = False; old.show_render = False
+        fresh.name = token['name']
+        (fresh if token['active_was_old'] else token['active']).is_active = True
+        if fresh.name != token['name']: raise WorkflowError('CONFLICT', 'Stable modifier name could not be preserved')
+        token['status'] = 'staged'
+        return token
+    except Exception:
+        rollback_fresh_modifier(token)
+        raise
+
+
+def rollback_fresh_modifier(token):
+    """Restore the retained old cache owner without reassigning its node group."""
+    if token.get('status') == 'committed': raise WorkflowError('CONFLICT', 'Committed modifier cannot be rolled back in memory')
+    obj, old, fresh = token['object'], token['old'], token.get('fresh')
+    if fresh is not None and fresh in obj.modifiers[:]: obj.modifiers.remove(fresh)
+    if old not in obj.modifiers[:]: raise WorkflowError('CONFLICT', 'Retained modifier disappeared before rollback')
+    old.name = token['name']
+    for name, value in token['flags'].items(): setattr(old, name, value)
+    index = list(obj.modifiers).index(old)
+    if index != token['index']: obj.modifiers.move(index, token['index'])
+    token['active'].is_active = True
+    token['status'] = 'rolled_back'
+    return old
+
+
+def commit_fresh_modifier(token):
+    """Remove only the disabled in-memory old modifier after validation."""
+    if token.get('status') != 'staged': raise WorkflowError('CONFLICT', 'Staged modifier required for commit')
+    obj, old, fresh = token['object'], token['old'], token['fresh']
+    if old not in obj.modifiers[:] or fresh not in obj.modifiers[:]:
+        raise WorkflowError('CONFLICT', 'Staged modifier identity disappeared')
+    if fresh.name != token['name'] or list(obj.modifiers).index(fresh) != token['index']:
+        raise WorkflowError('CONFLICT', 'Staged modifier name/order changed')
+    next_active = fresh if token['active_was_old'] else token['active']
+    obj.modifiers.remove(old)
+    next_active.is_active = True
+    token['status'] = 'committed'
+    return fresh
+
+
+def apply_target(target, before_evaluate=None, before_first_evaluation=None):
     """Prepare isolated groups, then commit a single modifier binding atomically."""
     groups_before = set(bpy.data.node_groups); obj = bpy.data.objects.get(target['object']); created_object = False
-    modifier = None; created_modifier = False; oldgroup = None; oldvalues = {}; oldparameterstate = {}; diff = None
+    modifier = None; created_modifier = False; oldgroup = None; oldvalues = {}; oldparameterstate = {}; diff = None; fresh_token = None
     try:
         if obj is None:
             if not target.get('create'): raise WorkflowError('NOT_FOUND', 'Target object missing')
@@ -450,17 +766,28 @@ def apply_target(target, before_evaluate=None):
         modifier = obj.modifiers.get(target['modifier'])
         if modifier and modifier.type != 'NODES': raise WorkflowError('CONFLICT', 'Target modifier has another type')
         oldgroup = modifier.node_group if modifier else None
+        action = target['action']
         if oldgroup:
             _local(oldgroup)
             if oldgroup.animation_data: raise WorkflowError('UNSUPPORTED', 'Animated/driven wrapper requires explicit migration')
             oldvalues = parameter_values(modifier)
             oldparameterstate = _parameter_state(modifier)
-        action = target['action']
         if action in ('update', 'parameters') and (not oldgroup or oldgroup.get(ROLE) != 'wrapper'):
             raise WorkflowError('CONFLICT', 'Managed target required for update/parameters')
         if action == 'build' and oldgroup: raise WorkflowError('CONFLICT', 'Build cannot overwrite an existing binding; use update/adopt')
         if oldgroup and oldgroup.get(ROLE) == 'wrapper':
             oldcore = _core_node(oldgroup).node_tree; current_sha = tree_fingerprint(oldcore)
+            if action in ('update', 'parameters'):
+                try:
+                    state = json.loads(oldgroup[STATE])
+                    generated = json.loads(oldcore[GENERATED])
+                except (KeyError, ValueError, TypeError) as exc:
+                    raise WorkflowError('CONFLICT', 'Managed update requires valid core ownership metadata') from exc
+                if (oldcore.get(ROLE) != 'core' or not oldcore.get(BASELINE) or
+                        hashlib.sha256(_dump(generated).encode()).hexdigest() != oldcore.get(BASELINE) or
+                        state.get('target_id') != oldgroup.get(KEY) or not state.get('core_sha256')):
+                    raise WorkflowError('CONFLICT', 'Managed core ownership identity is incomplete or inconsistent')
+                _local(oldcore, allow_dynamic=True)
             if action != 'parameters' and current_sha != oldcore.get(BASELINE):
                 state = _tree_state(oldcore)
                 baseline_state = json.loads(oldcore[GENERATED]) if GENERATED in oldcore else None
@@ -473,7 +800,7 @@ def apply_target(target, before_evaluate=None):
                 if not target.get('overwrite_core') or target.get('expected_core_sha256') != current_sha:
                     err = WorkflowError('CONFLICT', 'Core manually changed; review core_diff and explicitly confirm current SHA: ' + _dump(diff)); err.core_diff = diff; raise err
         if action == 'parameters':
-            wrapper = oldgroup.copy(); _core_node(wrapper).node_tree = copy_tree_isolated(_core_node(oldgroup).node_tree)
+            wrapper = oldgroup.copy(); _core_node(wrapper).node_tree = copy_tree_isolated(_core_node(oldgroup).node_tree, allow_dynamic=True)
         else:
             if target.get('share_with'):
                 matches = [m.node_group for o in bpy.data.objects for m in o.modifiers if m.type == 'NODES' and m.node_group and m.node_group.get(KEY) == target['share_with'] and m.node_group.get(ROLE) == 'wrapper']
@@ -499,12 +826,15 @@ def apply_target(target, before_evaluate=None):
         wrapper[KEY] = target['id']; wrapper[ROLE] = 'wrapper'
         if before_evaluate is not None: before_evaluate()
         if modifier is None: modifier = obj.modifiers.new(target['modifier'], 'NODES'); created_modifier = True
-        modifier.node_group = wrapper
-        bpy.context.view_layer.update()
+        if not created_modifier and (has_temporal_nodes(wrapper) or has_temporal_nodes(oldgroup)):
+            fresh_token = stage_fresh_modifier(obj, modifier, wrapper)
+            modifier = fresh_token['fresh']
+        else: modifier.node_group = wrapper
         if action in ('update', 'parameters'): _restore_parameter_state(modifier, oldparameterstate)
         if action == 'adopt' and oldgroup and oldgroup.name == target['source_group']:
             _restore_parameter_state(modifier, oldparameterstate)
         for key, value in target.get('parameters', {}).items(): _write_parameter(modifier, key, value)
+        for key, binding in target.get('parameter_bindings', {}).items(): _write_parameter_binding(modifier, key, binding)
         effective_recipe = target.get('recipe')
         if action == 'parameters' and oldgroup and STATE in oldgroup:
             effective_recipe = json.loads(oldgroup[STATE]).get('recipe')
@@ -520,18 +850,26 @@ def apply_target(target, before_evaluate=None):
                                 'blueprint': target.get('graph') if action != 'parameters' else json.loads(oldgroup.get(STATE, '{}')).get('blueprint'),
                                 'recipe': effective_recipe, 'core_sha256': tree_fingerprint(_core_node(wrapper).node_tree)})
         if before_evaluate is not None: before_evaluate()
+        if before_first_evaluation is not None: before_first_evaluation(modifier)
         obj.update_tag(); bpy.context.view_layer.update()
         result = inspect_binding(obj.name, modifier.name)
         result.update(id=target['id'], action=action, status='pass', core_diff=diff,
                       protection={'source_group_preserved': True, 'user_zone_preserved': action in ('update', 'parameters'),
                                   'default_isolated': not bool(target.get('share_with')), 'explicit_shared_core': bool(target.get('share_with'))})
+        if fresh_token:
+            result['fresh_modifier'] = {'status': 'committed', 'index': fresh_token['index'],
+                'scalar_fields': fresh_token['scalar_fields'], 'user_property_keys': fresh_token['user_property_keys']}
+            commit_fresh_modifier(fresh_token)
         return result
     except Exception:
         if modifier is not None:
-            if created_modifier: obj.modifiers.remove(modifier)
-            else:
+            if fresh_token:
+                modifier = rollback_fresh_modifier(fresh_token)
+            elif created_modifier: obj.modifiers.remove(modifier)
+            elif modifier.node_group != oldgroup:
                 modifier.node_group = oldgroup
-                if oldgroup: bpy.context.view_layer.update(); _restore_parameter_state(modifier, oldparameterstate)
+                if oldgroup: _restore_parameter_state(modifier, oldparameterstate)
+                obj.update_tag(); bpy.context.view_layer.update()
         if created_object and obj:
             mesh = obj.data; bpy.data.objects.remove(obj, do_unlink=True)
             if mesh.users == 0: bpy.data.meshes.remove(mesh)

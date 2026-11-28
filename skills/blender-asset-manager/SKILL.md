@@ -7,7 +7,7 @@ metadata:
 
 # Blender 资产入库与管理
 
-本技能负责把用户审看通过的模型、材质或节点组按规范命名、归类、打包并发布进正式 Blender 资产库，同时负责从注册库取用资产与发新版，属于 [资产入库部门](https://github.com/tsist/blender-ai-workflow/blob/main/skills/blender-work-methodology/references/departments/asset-library.md)。实际读写 `.blend` 与提交后台事务配合 [blender-cli](../blender-cli/SKILL.md)。
+本技能负责把用户审看通过的模型、材质或节点组按规范命名、归类、打包并发布进正式 Blender 资产库，同时负责从注册库取用资产与发新版，属于 [资产入库部门](../blender-work-methodology/references/departments/asset-library.md)。实际读写 `.blend` 与提交后台事务配合 [blender-cli](../blender-cli/SKILL.md)。
 
 ## 怎么做
 
@@ -51,7 +51,7 @@ $py = (Get-ChildItem -Path (Split-Path $d.data.selected_blender.file -Parent) -R
 
 ### 第四步：按发布事务链正式写入库
 
-在注册库外部建独立批次目录 `work/audit/<batch>//`，分设 `jobs` 和 `transactions` 两个目录，源工程保持完好留作对照。全程固定同一套目录，按下面顺序走完四步：
+在注册库外部建独立批次目录 `work/audit/<batch>/>/`，分设 `jobs` 和 `transactions` 两个目录，源工程保持完好留作对照。全程固定同一套目录，按下面顺序走完四步：
 
 1. **生成发布候选（`asset prepare`）**：基于源工程与实测 SHA-256 生成工作副本，写入集合资产与独立复用件的标记、Catalog UUID、标签和显示名。
 2. **生成单文件分片（`asset index`）**：为发布候选产出覆盖该文件全部活动资产的索引分片，保证多资产文件里每条记录都完整登记。

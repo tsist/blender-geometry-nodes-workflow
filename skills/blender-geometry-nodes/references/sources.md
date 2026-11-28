@@ -6,7 +6,7 @@
 
 - **几何节点工作流合同**：`<PROJECT_ROOT>/docs/cli/几何节点工作流.md`
 - **现场会话与属性绑定交接**：`<PROJECT_ROOT>/docs/cli/workflows/session-and-preview.md`
-- **插件契约定义**：`tools/geometry_nodes_workflow_addon/contract.py`
+- **插件契约定义**：`<PROJECT_ROOT>/tools/geometry_nodes_workflow_addon/contract.py`
 
 ## 二、JSON Schema 文件
 
@@ -19,13 +19,13 @@
 
 ## 三、领域知识库（Wiki）
 
-- **几何节点权威资料入口**：`<MEMORY_STORE>`
-- **受管时序与磁盘缓存流程**：`<MEMORY_STORE>`
-- **Simulation 与 Bake 基础原理**：`<MEMORY_STORE>`
+- **几何节点权威资料入口**：`<MEMORY_STORE>/wiki/references/blender-geometry-nodes-sources.md`
+- **受管时序与磁盘缓存流程**：`<MEMORY_STORE>/wiki/procedures/blender-managed-geometry-temporal-cache-workflow.md`
+- **Simulation 与 Bake 基础原理**：`<MEMORY_STORE>/wiki/concepts/blender-geometry-nodes-simulation-and-bake-foundations.md`
 
 ## 四、上下游协作技能
 
-- [建模部门卡](https://github.com/tsist/blender-ai-workflow/blob/main/skills/blender-work-methodology/references/departments/modeling.md)
+- [建模部门卡](../../blender-work-methodology/references/departments/modeling.md)
 - [Blender CLI 调用手册](../../blender-cli/SKILL.md)
 - [模型与资产审核](https://github.com/tsist/blender-modeling-review/blob/main/SKILL.md)
 - [UV 展开与检查](https://github.com/tsist/blender-uv-workflow/blob/main/skills/blender-uv/SKILL.md)
