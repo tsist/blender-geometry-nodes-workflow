@@ -131,6 +131,7 @@
     "examples/surface-scatter.json",
     "scripts/build_release.py",
     "scripts/install_skills.py",
+    "scripts/linux_recipe.py",
     "scripts/verify_distribution.py",
     "skills/README.md",
     "skills/blender-asset-manager/SKILL.md",
