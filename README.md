@@ -59,6 +59,6 @@ No Blender binaries, personal configuration, working-memory records, private Wik
 
 ### Linux: build and reopen the bundled static recipes
 
-Run `python3 scripts/linux_recipe.py --blender /absolute/path/to/blender --recipe spiral-stair --output-dir new-stair`. Choose `spiral-stair`, `curve-fence`, or `surface-scatter`. The command requires a **new** directory, uses the add-on’s editable node/parameter implementation, then reopens the saved file in a second background Blender. It compares the managed core, parameters, evaluated geometry counts and bounds. Keep the resulting .blend and both JSON reports.
+Run `python3 scripts/linux_recipe.py --blender /absolute/path/to/blender --recipe spiral-stair --output-dir new-stair`. Choose `spiral-stair`, `curve-fence`, or `surface-scatter`. The command requires a **new** directory, uses the add-on’s editable node/parameter implementation, then reopens the saved file in a second background Blender. It compares the managed core, parameters, evaluated geometry counts and bounds. Keep the resulting .blend and both JSON reports. Supply numeric controls with e.g. `--parameters '{"steps":24,"height":4.5}'`. Values are checked against native parameter limits, read back and compared after reopen.
 
 This fixed-recipe CLI does not consume existing user scenes or offer interactive sessions, simulation or arbitrary requests. The historical vendored CLI uses Windows transactions; this Linux entry point does not enable them.
